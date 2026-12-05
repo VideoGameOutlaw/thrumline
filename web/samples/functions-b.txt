@@ -1,0 +1,18 @@
+#include <stdio.h>
+
+int square(int x)
+{
+    return x * x;
+}
+
+void greet(void)
+{
+    printf("hello\n");
+}
+
+int main(void)
+{
+    greet();
+    printf("%d\n", square(4));
+    return 0;
+}

@@ -1,0 +1,7 @@
+fn total(items) {
+    let sum = 0
+    for item in items {
+        sum += item.price
+    }
+    return sum
+}

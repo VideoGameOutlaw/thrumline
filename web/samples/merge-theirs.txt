@@ -1,0 +1,8 @@
+[server]
+host = localhost
+port = 9090
+workers = 16
+
+[log]
+level = debug
+file = server.log

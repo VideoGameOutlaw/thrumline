@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thrumline: diff and merge, recorded from the Swift CLI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Thrumline</h1>
+  <p>Diff and merge in Swift, replayed here from JSON that the command-line tool recorded. Nothing is computed in the browser.</p>
+</header>
+<main>
+  <section aria-labelledby="graph-title">
+    <h2 id="graph-title">The Myers edit graph</h2>
+    <p class="note">Old lines run across, new lines down. Diagonals are equal lines (free moves). Each step d
+      extends every diagonal k = x − y by one edit and then follows its snake; the dots are the
+      furthest point reached on each diagonal after step d.</p>
+    <div class="controls">
+      <label>Sample
+        <select id="trace-sample" aria-label="Trace sample">
+          <option value="paper">ABCABBA → CBABAC</option>
+          <option value="code">a small code edit</option>
+        </select>
+      </label>
+      <label class="grow">Step d = <output id="step-out">0</output>
+        <input id="step" type="range" min="0" max="0" value="0" aria-label="Step">
+      </label>
+    </div>
+    <canvas id="graph" width="600" height="600" aria-label="Edit graph"></canvas>
+    <ol id="frontier" class="mono small" aria-label="Frontier"></ol>
+  </section>
+
+  <section aria-labelledby="algo-title">
+    <h2 id="algo-title">Three algorithms, one pair of files</h2>
+    <p class="note">Myers finds a shortest edit script; patience anchors on lines unique to both sides;
+      histogram prefers the rarest common lines. All three outputs match git byte for byte.</p>
+    <div class="controls">
+      <label>Sample
+        <select id="compare-sample" aria-label="Comparison sample">
+          <option value="functions">a function added above another</option>
+          <option value="moved">a moved function</option>
+          <option value="code">a two-line edit</option>
+        </select>
+      </label>
+    </div>
+    <div id="algos" class="columns"></div>
+  </section>
+
+  <section aria-labelledby="merge-title">
+    <h2 id="merge-title">A three-way merge</h2>
+    <p class="note">Both sides changed the same base. Changes made by one side are taken; changes
+      that overlap become conflicts.</p>
+    <div class="controls">
+      <label>Style
+        <select id="merge-style" aria-label="Merge style">
+          <option value="merge">merge</option>
+          <option value="diff3">diff3</option>
+          <option value="zdiff3">zdiff3</option>
+        </select>
+      </label>
+      <span id="merge-count" class="small"></span>
+    </div>
+    <div class="columns three">
+      <figure><figcaption>mine</figcaption><pre id="m-mine"></pre></figure>
+      <figure><figcaption>base</figcaption><pre id="m-base"></pre></figure>
+      <figure><figcaption>theirs</figcaption><pre id="m-theirs"></pre></figure>
+    </div>
+    <figure><figcaption>result</figcaption><pre id="m-result" aria-label="Merge result"></pre></figure>
+  </section>
+</main>
+<footer><p>MIT licensed. Recorded with <code>thrumline record</code>.</p></footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+:root {
+  --bg: #f7f6f2; --fg: #1d1d1b; --muted: #5c5b56; --line: #d8d5cc;
+  --add: #dff3e4; --add-fg: #11632b; --del: #fbe3e1; --del-fg: #9b1c12;
+  --conflict: #fff1c9; --accent: #2a5db0;
+  font-family: "Iowan Old Style", Georgia, serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); overflow-x: hidden; }
+header, main, footer { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+header h1 { margin: 24px 0 4px; font-size: 2rem; }
+h2 { font-size: 1.3rem; margin: 32px 0 6px; }
+p { line-height: 1.45; }
+.note { color: var(--muted); margin-top: 0; }
+.small { font-size: 0.85rem; }
+.mono, pre, code { font-family: Menlo, Consolas, monospace; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 8px 0 12px; }
+.controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; min-width: 0; max-width: 100%; }
+.controls .grow { flex: 1 1 180px; }
+select, input[type=range] { margin: 0; min-width: 0; max-width: 100%; font: inherit; }
+input[type=range] { width: 100%; }
+canvas { display: block; width: 100%; max-width: 600px; height: auto; background: #fff; border: 1px solid var(--line); }
+#frontier { margin: 8px 0 0; padding-left: 0; list-style: none; overflow-wrap: anywhere; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+figure { margin: 0 0 12px; min-width: 0; }
+figcaption { font-weight: bold; margin-bottom: 4px; font-size: 0.9rem; }
+pre { margin: 0; padding: 8px; background: #fff; border: 1px solid var(--line); font-size: 0.78rem;
+      line-height: 1.4; overflow-x: auto; max-width: 100%; white-space: pre; }
+pre span { display: block; min-height: 1.4em; }
+.add { background: var(--add); color: var(--add-fg); }
+.del { background: var(--del); color: var(--del-fg); }
+.hunk { color: var(--accent); }
+.conflict { background: var(--conflict); }
+.marker { background: #f2d58a; font-weight: bold; }
+footer { color: var(--muted); font-size: 0.85rem; padding-bottom: 32px; }

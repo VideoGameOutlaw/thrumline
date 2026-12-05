@@ -1,0 +1,14 @@
+import os
+import sys
+
+def load(path):
+    with open(path) as f:
+        return f.read()
+
+def save(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+def main():
+    text = load(sys.argv[1])
+    save(sys.argv[2], text.upper())

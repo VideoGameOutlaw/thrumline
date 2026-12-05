@@ -1,0 +1,12 @@
+#include <stdio.h>
+
+void greet(void)
+{
+    printf("hello\n");
+}
+
+int main(void)
+{
+    greet();
+    return 0;
+}
