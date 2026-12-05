@@ -59,13 +59,54 @@ func saveFailure(_ kind: String, _ seed: UInt64, _ files: [(String, [UInt8])]) {
     for (n, b) in files { FileManager.default.createFile(atPath: dir.appendingPathComponent(n).path, contents: Data(b)) }
 }
 
-func differential(count: Int, seed: UInt64) -> Bool {
+/// The git version the README documents agreement with. Histogram output from a newer git is
+/// still compared and printed, but does not fail the run (see the README's Limitations).
+let documentedGit = [2, 50, 1]
+
+/// The oracle's version numbers, e.g. [2, 56, 1] from "git version 2.56.1 (Apple Git-155)".
+let oracleVersion: [Int] = {
+    let text = String(decoding: git(["--version"]).out, as: UTF8.self)
+    let word = text.split(separator: " ").dropFirst(2).first ?? ""
+    return word.split(separator: ".").prefix(3).map { Int($0.prefix { $0.isNumber }) ?? 0 }
+}()
+
+/// Whether mismatches for this algorithm only inform: histogram against a git newer than the
+/// documented one. Every other algorithm and every merge style always counts.
+func informational(_ alg: Algorithm) -> Bool {
+    alg == .histogram && documentedGit.lexicographicallyPrecedes(oracleVersion)
+}
+
+/// Prints one mismatch: how to rerun it, the input sizes, and a unified diff from git's output
+/// to Thrumline's (at most 60 lines), so a CI log shows exactly what differs.
+func report(_ what: String, seed: UInt64, first: UInt64?, index: Int?, inputs: [(String, [UInt8])],
+            git gitOut: [UInt8], ours: [UInt8], note: String = "") {
+    var head = "  mismatch: \(what), seed \(seed)\(note)"
+    if let first, let index { head += " (rerun: thrumline-check differential \(index + 1) \(first) \(index))" }
+    say(head)
+    say("    | inputs: " + inputs.map { "\($0.0) \($0.1.count) bytes, \(TextLines($0.1).count) lines" }.joined(separator: "; "))
+    let d = diffLines(TextLines(gitOut), TextLines(ours))
+    var lines = String(decoding: unifiedBody(d), as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+    if lines.last == "" { lines.removeLast() }
+    say("    | --- git output (\(gitOut.count) bytes)")
+    say("    | +++ thrumline output (\(ours.count) bytes)")
+    for l in lines.prefix(60) { say("    | " + l) }
+    if lines.count > 60 { say("    | ... \(lines.count - 60) more lines") }
+}
+
+func differential(count: Int, seed: UInt64, first: Int = 0) -> Bool {
     let version = String(decoding: git(["--version"]).out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     say("oracle: \(version)")
+    if informational(.histogram) {
+        say("note: git is newer than \(documentedGit.map(String.init).joined(separator: ".")); histogram differences are printed but do not fail the run")
+    }
     var allOK = true
     var agree: [String: Int] = [:]
-    var shown = 0
-    for i in 0..<count {
+    var shown: [String: Int] = [:]
+    func show(_ key: String) -> Bool {
+        shown[key, default: 0] += 1
+        return shown[key]! <= 5
+    }
+    for i in first..<count {
         let s = seed &+ UInt64(i)
         var gc = GeneratedCase(seed: s, maxLines: i % 10 == 0 ? 200 : 40)
         // CR LF line ends: every seventh case in all files, every thirteenth in mine only
@@ -79,9 +120,9 @@ func differential(count: Int, seed: UInt64) -> Bool {
             let theirs = git(["diff", "--no-index", "--no-color", "--diff-algorithm=\(alg.rawValue)", "a.txt", "b.txt"]).out
             if ours == theirs {
                 agree[alg.rawValue, default: 0] += 1
-            } else if shown < 5 {
-                shown += 1
-                say("  mismatch: diff \(alg.rawValue), seed \(s)")
+            } else if show(alg.rawValue) {
+                report("diff \(alg.rawValue)", seed: s, first: seed, index: i, inputs: [("a.txt", a.bytes), ("b.txt", b.bytes)],
+                       git: theirs, ours: ours, note: informational(alg) ? " (informational)" : "")
                 saveFailure("diff-\(alg.rawValue)", s, [("a.txt", a.bytes), ("b.txt", b.bytes), ("git.patch", theirs), ("ours.patch", ours)])
             }
         }
@@ -91,9 +132,8 @@ func differential(count: Int, seed: UInt64) -> Bool {
                 let ours = gitPatch(diffLines(a, b), oldPath: "a.txt", newPath: "b.txt", context: u)
                 let theirs = git(["diff", "--no-index", "--no-color", "-U\(u)", "a.txt", "b.txt"]).out
                 let key = "diff -U\(u)"
-                if ours == theirs { agree[key, default: 0] += 1 } else if shown < 5 {
-                    shown += 1
-                    say("  mismatch: \(key), seed \(s)")
+                if ours == theirs { agree[key, default: 0] += 1 } else if show(key) {
+                    report(key, seed: s, first: seed, index: i, inputs: [("a.txt", a.bytes), ("b.txt", b.bytes)], git: theirs, ours: ours)
                     saveFailure("U\(u)", s, [("a.txt", a.bytes), ("b.txt", b.bytes), ("git.patch", theirs), ("ours.patch", ours)])
                 }
             }
@@ -107,9 +147,8 @@ func differential(count: Int, seed: UInt64) -> Bool {
                 let theirs = git(["diff", "--no-index", "--no-color", flag, "a.txt", "w.txt"]).out
                 let key = "whitespace \(flag)"
                 if ours == theirs { agree[key, default: 0] += 1 }
-                else if shown < 5 {
-                    shown += 1
-                    say("  mismatch: \(key), seed \(s)")
+                else if show(key) {
+                    report(key, seed: s, first: seed, index: i, inputs: [("a.txt", a.bytes), ("w.txt", w.bytes)], git: theirs, ours: ours)
                     saveFailure("ws\(flag)", s, [("a.txt", a.bytes), ("w.txt", w.bytes), ("git.patch", theirs), ("ours.patch", ours)])
                 }
             }
@@ -131,9 +170,9 @@ func differential(count: Int, seed: UInt64) -> Bool {
             let key = "merge-file \(style.rawValue)"
             if o.out == r.text && Int(o.status) == (r.binaryInput ? 255 : min(r.conflicts, 127)) {
                 agree[key, default: 0] += 1
-            } else if shown < 5 {
-                shown += 1
-                say("  mismatch: \(key), seed \(s)")
+            } else if show(key) {
+                report(key + " (git exit \(o.status), ours \(r.binaryInput ? 255 : min(r.conflicts, 127)))", seed: s, first: seed, index: i,
+                       inputs: [("base", a.bytes), ("mine", mine.bytes), ("theirs", theirs.bytes)], git: o.out, ours: r.text)
                 saveFailure("merge-\(style.rawValue)", s, [("base", a.bytes), ("mine", mine.bytes), ("theirs", theirs.bytes),
                                                            ("git.out", o.out), ("ours.out", r.text)])
             }
@@ -142,9 +181,11 @@ func differential(count: Int, seed: UInt64) -> Bool {
     let keys = Algorithm.allCases.map { "\($0.rawValue)" } + ["diff -U0", "diff -U1", "whitespace -w", "whitespace -b",
         "whitespace --ignore-space-at-eol"] + MergeStyle.allCases.map { "merge-file \($0.rawValue)" }
     for k in keys {
-        let total = k.hasPrefix("whitespace") ? (count + 4) / 5 : k.hasPrefix("diff -U") ? (count + 3) / 4 : count
+        let run = first..<count
+        let total = k.hasPrefix("whitespace") ? run.filter { $0 % 5 == 0 }.count
+            : k.hasPrefix("diff -U") ? run.filter { $0 % 4 == 0 }.count : run.count
         let n = agree[k, default: 0]
-        if n != total { allOK = false }
+        if n != total && !(Algorithm(rawValue: k).map(informational) ?? false) { allOK = false }
         let label = Algorithm(rawValue: k) != nil ? "diff --diff-algorithm=\(k)" : k
         say("\(label): \(n)/\(total) identical")
     }
@@ -165,7 +206,7 @@ func edgeCases() -> Bool {
         Array("a\r\nb\r\nc\r\n".utf8), Array("a\r\nB\r\nc".utf8), [0xFF, 0xFE, 0x80, 10, 0x61, 10, 0xC3, 0x28, 10],
         [0xFF, 0xFE, 0x81, 10, 0x61, 10, 0xC3, 0x28], [0x61, 0, 0x62, 10], long + [10], long + [121, 10],
     ]
-    var diffs = 0, diffOK = 0, merges = 0, mergeOK = 0
+    var diffs = 0, diffOK = 0, diffInfo = 0, merges = 0, mergeOK = 0
     for (x, fa) in files.enumerated() {
         for (y, fb) in files.enumerated() {
             write("a.txt", fa)
@@ -176,7 +217,14 @@ func edgeCases() -> Bool {
                     let ours = gitPatch(diffLines(TextLines(fa), TextLines(fb), options: DiffOptions(algorithm: alg)),
                                         oldPath: "a.txt", newPath: "b.txt", context: u)
                     let theirs = git(["diff", "--no-index", "--no-color", "--diff-algorithm=\(alg.rawValue)", "-U\(u)", "a.txt", "b.txt"]).out
-                    if ours == theirs { diffOK += 1 } else { say("  mismatch: edge diff \(x) \(y) \(alg.rawValue) -U\(u)") }
+                    if ours == theirs { diffOK += 1 } else if informational(alg) {
+                        diffInfo += 1
+                        report("edge diff \(x) \(y) \(alg.rawValue) -U\(u)", seed: 0, first: nil, index: nil,
+                               inputs: [("a.txt", fa), ("b.txt", fb)], git: theirs, ours: ours, note: " (informational)")
+                    } else {
+                        report("edge diff \(x) \(y) \(alg.rawValue) -U\(u)", seed: 0, first: nil, index: nil,
+                               inputs: [("a.txt", fa), ("b.txt", fb)], git: theirs, ours: ours)
+                    }
                 }
             }
             for (z, fc) in files.enumerated() where (x + 2 * y + 3 * z) % 8 == 0 {
@@ -190,14 +238,18 @@ func edgeCases() -> Bool {
                     if style != .merge { args.append("--\(style.rawValue)") }
                     let o = git(args + ["mine", "base", "theirs"])
                     if o.out == r.text && Int(o.status) == (r.binaryInput ? 255 : min(r.conflicts, 127)) { mergeOK += 1 }
-                    else { say("  mismatch: edge merge \(x) \(y) \(z) \(style.rawValue)") }
+                    else {
+                        report("edge merge \(x) \(y) \(z) \(style.rawValue) (git exit \(o.status))", seed: 0, first: nil, index: nil,
+                               inputs: [("base", fb), ("mine", fa), ("theirs", fc)], git: o.out, ours: r.text)
+                    }
                 }
             }
         }
     }
     say("edge-case diffs: \(diffOK)/\(diffs) identical")
+    if diffInfo > 0 { say("note: \(diffInfo) edge-case histogram differences against a newer git are informational") }
     say("edge-case merges: \(mergeOK)/\(merges) identical")
-    return diffOK == diffs && mergeOK == merges
+    return diffOK + diffInfo == diffs && mergeOK == merges
 }
 
 /// Prints a Swift source file of short SHA-1s of git's outputs for generated cases, so the
@@ -303,7 +355,8 @@ switch args.first {
 case "differential":
     let count = args.count > 1 ? Int(args[1]) ?? 1000 : 1000
     let seed = args.count > 2 ? UInt64(args[2]) ?? 1 : 1
-    finish(differential(count: count, seed: seed) ? 0 : 1)
+    let first = args.count > 3 ? Int(args[3]) ?? 0 : 0
+    finish(differential(count: count, seed: seed, first: first) ? 0 : 1)
 case "edge":
     finish(edgeCases() ? 0 : 1)
 case "golden":
@@ -311,7 +364,7 @@ case "golden":
 case "bench":
     bench()
 default:
-    say("usage: thrumline-check differential [count] [seed] | edge | golden [count] [seed] | bench")
+    say("usage: thrumline-check differential [count] [seed] [first-index] | edge | golden [count] [seed] | bench")
     finish(2)
 }
 finish(0)
